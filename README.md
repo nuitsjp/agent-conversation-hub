@@ -48,4 +48,4 @@ flowchart LR
 
 ## 検証
 
-`npm run verify` で整形・型チェック、Node.js のテスト、実ブラウザの E2E、配置を伴わないビルドを実行します。ブラウザの準備や各項目の結果は [検証記録](docs/verification.md) にあります。GitHub Actions は手動実行のみです。配置には [専用 Free アカウントと GitHub Environment の設定](docs/cloudflare.md#2-初回配置前の設定) が必要です。
+`npm run verify` で整形・型チェック、Node.js のテスト、実ブラウザの E2E、配置を伴わないビルドを実行します。ブラウザの準備や各項目の結果は [検証記録](docs/verification.md) にあります。GitHub Actions は手動実行のみです。配置には [対象 Free アカウントと GitHub Environment の設定](docs/cloudflare.md#2-初回配置前の設定) が必要です。
