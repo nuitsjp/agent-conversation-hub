@@ -65,6 +65,9 @@ test(
       await snap('consent');
       await click('許可する');
       await page.getByText(/@dot · 購読中/).waitFor();
+      await page.getByRole('link', { name: '模擬接続' }).click();
+      await click('許可する');
+      await page.getByText(/@dot-2 · 購読中/).waitFor();
       await snap('connections');
       await click('閉じる');
       const msg = page.getByLabel('メッセージ', { exact: true });
@@ -87,7 +90,7 @@ test(
       await mobile.goto(h.origin);
       await text('同期中', mobile);
       await click('@dot');
-      await msg.pressSequentially(' ');
+      assert.equal(await msg.inputValue(), '@dot ');
       await msg.fill('@dot 条件の変更と再検索ができるようにしたいです。');
       await click('送信');
       await text('@dot　返信あり');
@@ -118,9 +121,9 @@ test(
       await text('設計相談');
       await text('通知なし');
       await click('接続と権限');
-      await click('許可を取り消す');
+      await by('許可を取り消す').first().click();
       await click('取り消す');
-      await page.getByText(/@dot、@dot-2 は未接続/).waitFor();
+      await page.getByText(/@dot は未接続/).waitFor();
       await click('ログアウト');
       await text('会話を開く');
       await text('会話を開く', mobile);

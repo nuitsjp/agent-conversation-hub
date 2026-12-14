@@ -21,26 +21,28 @@ const owner = await get('owner-key.txt', key),
   secret = await get('vault-key.txt', vaultKey);
 const clients = {};
 for (const b of bots) clients[b.id] = await get('oauth-' + b.id + '.txt', key);
-const app = await launch({
-  port: 8787,
-  receiver: 8788,
-  owner,
-  secret,
-  clients,
+// Claim the simulated callback port before starting an outbox that may resume
+// persisted deliveries. Never hand a local notification to a pre-existing listener.
+const mock = await simulator({
+  origin: 'http://127.0.0.1:8787',
+  port: 8788,
   bots,
-  storage: resolve(dir, 'state'),
+  clients,
+  persist: resolve(dir, 'simulator.json'),
 });
-let mock;
+let app;
 try {
-  mock = await simulator({
-    origin: app.origin,
-    port: 8788,
-    bots,
+  app = await launch({
+    port: 8787,
+    receiver: 8788,
+    owner,
+    secret,
     clients,
-    persist: resolve(dir, 'simulator.json'),
+    bots,
+    storage: resolve(dir, 'state'),
   });
 } catch (e) {
-  await app.close();
+  await mock.close();
   throw e;
 }
 console.log('Relay / ローカル専用（実際の Bot には送信しません）');

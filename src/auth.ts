@@ -69,7 +69,8 @@ function sessionCookie(env: Env, value: string, age: number) {
     sessionName(env) +
     '=' +
     value +
-    '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' +
+    (local(env) ? '; Path=/api' : '; Path=/') +
+    '; HttpOnly; SameSite=Strict; Max-Age=' +
     age +
     (local(env) ? '' : '; Secure')
   );

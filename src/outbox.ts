@@ -29,10 +29,10 @@ export class Outbox {
   async drain() {
     const db = this.db;
     // Leases survive an evicted isolate. An alarm is already durable before
-    // making the first network call. At most four deliveries per invocation.
+    // making the first network call. Three deliveries mean at most six simultaneous DNS requests.
     const claimed = await db.scheduled(() => {
       const rows = db.all<Delivery>(
-        'SELECT * FROM deliveries WHERE next_at<=? ORDER BY next_at LIMIT 4',
+        'SELECT * FROM deliveries WHERE next_at<=? ORDER BY next_at LIMIT 3',
         Date.now(),
       );
       const jobs: Delivery[] = [];

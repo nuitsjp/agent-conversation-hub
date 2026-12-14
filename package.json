@@ -12,11 +12,12 @@
     "check": "tsc --noEmit",
     "test": "node --test --test-concurrency=1 tests/*.test.mjs",
     "test:ui": "node --test tests/browser.e2e.mjs",
-    "verify": "npm run check && npm test && npm run test:ui && npm run build",
+    "verify": "npm run format:check && npm run check && npm test && npm run test:ui && npm run build",
     "build": "wrangler deploy --dry-run --outdir dist",
     "demo": "node scripts/dev.mjs --two",
     "format": "prettier --write src public/*.js public/*.html public/*.css scripts tests",
-    "format:check": "prettier --check src public/*.js public/*.html public/*.css scripts tests"
+    "format:check": "prettier --check src public/*.js public/*.html public/*.css scripts tests",
+    "prepare:secrets": "node scripts/prepare-secrets.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261211.1",
