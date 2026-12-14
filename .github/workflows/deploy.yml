@@ -1,0 +1,77 @@
+name: Deploy Relay to Cloudflare (manual)
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relay-cloudflare-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: >-
+      github.repository == 'nuitsjp/agent-conversation-hub' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      WRANGLER_HIDE_BANNER: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.22.1"
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: npm run verify
+      - run: npm run deploy:dry-run
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment:
+      name: relay-production
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.22.1"
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Require the reviewed commit to still be main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          if [[ "$latest" != "$GITHUB_SHA" ]]; then
+            echo "main moved after dispatch. Verify and dispatch the new main."
+            exit 1
+          fi
+      - name: Deploy the verified commit and required runtime secrets
+        id: deploy
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_WORKERS_SUBDOMAIN: ${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}
+          RELAY_WORKERS_PLAN: ${{ vars.RELAY_WORKERS_PLAN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          RELAY_OWNER_KEY: ${{ secrets.RELAY_OWNER_KEY }}
+          RELAY_VAULT_KEY: ${{ secrets.RELAY_VAULT_KEY }}
+        run: npm run deploy:production
+      - name: Verify HTTPS and the owner login through the deployed entry point
+        env:
+          CLOUDFLARE_WORKERS_SUBDOMAIN: ${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}
+          RELAY_OWNER_KEY: ${{ secrets.RELAY_OWNER_KEY }}
+        run: npm run smoke:production

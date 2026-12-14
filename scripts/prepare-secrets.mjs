@@ -1,23 +1,19 @@
-// Optional offline helper for a future deployment. Never talks to Cloudflare,
-// never echoes secrets, and refuses to replace an existing file.
+// Offline only. Keep the owner value in an owner-controlled password manager.
 import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { productionOrigin } from './deploy-production.mjs';
+
 const origin = process.argv[2];
-if (!origin || !/^https:\/\/agent-conversation-hub\.[a-z0-9-]+\.workers\.dev$/.test(origin))
+const pattern = /^https:\/\/agent-conversation-hub\.([a-z0-9-]+)\.workers\.dev$/;
+const match = (origin || '').match(pattern);
+if (process.argv.length !== 3 || !match || origin !== productionOrigin(match[1]))
   throw new Error('Specify the exact https://agent-conversation-hub.<subdomain>.workers.dev origin.');
-const config = JSON.parse(await readFile(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
-const clientSecrets = Object.fromEntries(
-  config.vars.BOTS.filter((b) => b.kind === 'dot').map((b) => [
-    b.id,
-    randomBytes(32).toString('base64url'),
-  ]),
-);
+
 const entries = {
   PUBLIC_ORIGIN: origin,
   OWNER_KEY: randomBytes(32).toString('base64url'),
   VAULT_KEY: randomBytes(32).toString('base64'),
-  OAUTH_CLIENT_SECRETS: JSON.stringify(clientSecrets),
 };
 const dir = resolve('.local');
 await mkdir(dir, { recursive: true, mode: 0o700 });
@@ -25,6 +21,4 @@ await writeFile(resolve(dir, 'worker-secrets.json'), JSON.stringify(entries, nul
   flag: 'wx',
   mode: 0o600,
 });
-console.log(
-  'Created .local/worker-secrets.json. Callback delivery remains disabled. No deployment was performed.',
-);
+console.log('Created .local/worker-secrets.json. Dot remains disabled. No deployment was performed.');

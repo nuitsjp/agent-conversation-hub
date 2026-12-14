@@ -1,5 +1,5 @@
 import { current } from './auth';
-import { EVENT } from './core';
+import { dotConnectionEnabled, EVENT } from './core';
 import type { Env, Vault } from './core';
 import type { Store, Delivery } from './store';
 import { deliver } from './transport';
@@ -15,6 +15,7 @@ export class Outbox {
     private notify: () => void,
   ) {}
   private active(d: Delivery) {
+    if (!dotConnectionEnabled(this.env)) return;
     const s = this.db.subscription(d.bot),
       g = this.db.grant(d.bot);
     return g &&

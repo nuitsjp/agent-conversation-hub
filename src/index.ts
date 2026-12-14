@@ -1,5 +1,16 @@
 import { DurableObject } from 'cloudflare:workers';
-import { assert, configured, json, jsonBody, noBody, only, Problem, validId, Vault } from './core';
+import {
+  assert,
+  configured,
+  dotConnectionEnabled,
+  json,
+  jsonBody,
+  noBody,
+  only,
+  Problem,
+  validId,
+  Vault,
+} from './core';
 import type { Env } from './core';
 import {
   authorization,
@@ -25,6 +36,8 @@ export default {
     if (!/^\/(api\/|oauth\/|\.well-known\/|mcp$)/.test(path)) return env.ASSETS.fetch(request);
     if (!configured(env)) return json({ error: 'not_configured' }, 503);
     if (url.origin !== env.PUBLIC_ORIGIN) return json({ error: 'invalid_origin' }, 403);
+    if (!path.startsWith('/api/') && !dotConnectionEnabled(env))
+      return json({ error: 'dot_connection_disabled' }, 503);
     if (path.startsWith('/.well-known/') && request.method === 'GET') return metadata(path, env);
     const hub = env.HUB.get(env.HUB.idFromName('owner-v1'));
     return hub.fetch(request);
@@ -116,6 +129,7 @@ export class Hub extends DurableObject<Env> {
     if (path === '/api/login' && req.method === 'POST') return login(req, env, db);
     const hash = await session(req, env, db);
     if (req.method === 'GET') {
+      if (path === '/api/session') return noBody();
       if (path === '/api/state') return json(state(db, env, url));
       if (path === '/api/consent') {
         const { bot, client } = authorization(url.searchParams, env);

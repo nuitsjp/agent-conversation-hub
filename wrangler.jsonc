@@ -6,6 +6,7 @@
   "compatibility_flags": ["global_fetch_strictly_public"],
   "workers_dev": true,
   "preview_urls": false,
+  "secrets": {"required":["OWNER_KEY","VAULT_KEY"]},
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
@@ -15,6 +16,7 @@
   "migrations": [{"tag":"v1","new_sqlite_classes":["Hub"]}],
   "vars": {
     "BOTS": [{"id":"dot","label":"Dot","kind":"dot"}],
+    "DOT_CONNECT_ENABLED":false,
     "CALLBACK_MODE":"pinned"
   },
   "observability": {"enabled":false}

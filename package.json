@@ -17,7 +17,10 @@
     "demo": "node scripts/dev.mjs --two",
     "format": "prettier --write src public/*.js public/*.html public/*.css scripts tests",
     "format:check": "prettier --check src public/*.js public/*.html public/*.css scripts tests",
-    "prepare:secrets": "node scripts/prepare-secrets.mjs"
+    "prepare:secrets": "node scripts/prepare-secrets.mjs",
+    "deploy:dry-run": "node scripts/deploy-production.mjs --dry-run",
+    "deploy:production": "node scripts/deploy-production.mjs",
+    "smoke:production": "node scripts/smoke-production.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261211.1",
