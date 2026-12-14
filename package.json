@@ -1,0 +1,33 @@
+{
+  "name": "agent-conversation-hub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Private push-based conversation hub for one owner and independent agent instances.",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "check": "tsc --noEmit",
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs",
+    "test:ui": "node --test tests/browser.e2e.mjs",
+    "verify": "npm run check && npm test && npm run test:ui && npm run build",
+    "build": "wrangler deploy --dry-run --outdir dist",
+    "demo": "node scripts/dev.mjs --two",
+    "format": "prettier --write src public/*.js public/*.html public/*.css scripts tests",
+    "format:check": "prettier --check src public/*.js public/*.html public/*.css scripts tests"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261211.1",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261208.1",
+    "playwright": "1.66.0",
+    "prettier": "3.10.3",
+    "typescript": "7.0.2",
+    "wrangler": "4.173.1"
+  },
+  "dependencies": {
+    "ipaddr.js": "2.5.0"
+  }
+}

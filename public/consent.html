@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Relay · 接続の確認</title>
+    <link rel="icon" href="/logo.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/consent.js"></script>
+  </head>
+  <body>
+    <div class="gate">
+      <div class="panel">
+        <div class="brand"><img src="/logo.svg" width="38" height="38" alt="" />Relay</div>
+        <h1>接続の確認</h1>
+        <form id="loginForm" hidden>
+          <p class="muted">権限を確認するにはオーナーとしてログインしてください。</p>
+          <label for="key">アクセスキー</label
+          ><input id="key" type="password" maxlength="128" autocomplete="current-password" required />
+          <button class="primary wide">ログイン</button>
+        </form>
+        <section id="approval" hidden>
+          <h2 id="name"></h2>
+          <p>次の 2 つだけを許可します。</p>
+          <ul>
+            <li>この Bot 宛ての 1:1 と、グループで明示的に指定されたメッセージ本文の受信</li>
+            <li>受信した通知 1 件につき、元の会話への返信 1 件</li>
+          </ul>
+          <p class="muted">
+            ほかの会話を一覧する権限はありません。再接続すると以前の許可と購読が取り消されます。
+          </p>
+          <div class="actions">
+            <button id="deny" class="secondary">キャンセル</button
+            ><button id="approve" class="primary">許可する</button>
+          </div>
+        </section>
+        <p id="error" class="error" hidden role="alert"></p>
+      </div>
+    </div>
+  </body>
+</html>
