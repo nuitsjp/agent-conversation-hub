@@ -25,11 +25,15 @@ export function readDeploymentInputs(env) {
     /^[0-9a-f]{32}$/.test(env.CLOUDFLARE_ACCOUNT_ID ?? ''),
     'CLOUDFLARE_ACCOUNT_ID is missing or malformed.',
   );
+  error(
+    /^[0-9a-f]{32}$/.test(env.CLOUDFLARE_WORKER_ID ?? ''),
+    'CLOUDFLARE_WORKER_ID must be the reserved Relay Worker ID.',
+  );
   error(env.RELAY_WORKERS_PLAN === 'free', 'RELAY_WORKERS_PLAN must be free (operator verified).');
   error(['bootstrap', 'update'].includes(env.RELAY_DEPLOY_MODE), 'Select bootstrap or update.');
   error(
     /^cfat_[\w-]{20,150}$/.test(env.CLOUDFLARE_API_TOKEN ?? ''),
-    'A scoped Account API token is required.',
+    'A Worker-scoped Account API token is required.',
   );
   error(keyPattern.test(env.RELAY_OWNER_KEY ?? ''), 'Set RELAY_OWNER_KEY (32 random bytes, Base64url).');
   error(vaultPattern.test(env.RELAY_VAULT_KEY ?? ''), 'Set RELAY_VAULT_KEY (32 random bytes, Base64).');
@@ -39,7 +43,7 @@ export function readDeploymentInputs(env) {
   );
   return {
     origin,
-    subdomain: env.CLOUDFLARE_WORKERS_SUBDOMAIN,
+    workerId: env.CLOUDFLARE_WORKER_ID,
     account: env.CLOUDFLARE_ACCOUNT_ID,
     mode: env.RELAY_DEPLOY_MODE,
     token: env.CLOUDFLARE_API_TOKEN,
@@ -83,30 +87,27 @@ async function workerApi({ account, token }, endpoint, send) {
 }
 
 export async function preflightTarget(settings, send = fetch) {
-  const answer = await workerApi(settings, 'subdomain', send);
+  // A single Worker Editor token needs no access to the account's other Workers.
+  const { result } = await workerApi(settings, 'workers/' + settings.workerId, send);
   error(
-    answer.result?.subdomain === settings.subdomain,
-    'Configured workers.dev subdomain does not match the account. No deployment was attempted.',
+    result?.id === settings.workerId &&
+      result.name === worker &&
+      result.subdomain?.url === settings.origin &&
+      Array.isArray(result.references?.domains ?? []) &&
+      !result.references?.domains?.length,
+    'Worker ID, name, origin or route configuration does not match Relay. No deployment was attempted.',
   );
-  const inventory = await workerApi(settings, 'workers', send);
-  const rows = inventory.result;
-  error(
-    Array.isArray(rows) &&
-      rows.every((row) => typeof row?.name === 'string' && row.name.length > 0) &&
-      (inventory.result_info?.total_count ?? rows.length) === rows.length &&
-      (inventory.result_info?.total_pages ?? 1) <= 1,
-    'Cloudflare Worker inventory was not complete. No deployment was attempted.',
-  );
-  // Names used by other projects in the selected account are not deployment targets.
-  // Treat common Relay environment names as ambiguous rather than assume a clean bootstrap.
-  const reserved = new Set([worker, worker + '-production', worker + '-preview']);
-  const matches = rows.filter((row) => reserved.has(row.name.toLowerCase()));
   if (settings.mode === 'bootstrap') {
-    error(matches.length === 0, 'A Relay Worker name is already in use; no overwrite allowed.');
+    error(
+      result.deployed_on === null && result.subdomain.enabled === false,
+      'Bootstrap requires the reserved, never-deployed Relay Worker with its route disabled.',
+    );
   } else {
     error(
-      settings.mode === 'update' && matches.length === 1 && matches[0].name === worker,
-      'Update requires the exact existing Relay Worker and no conflicting Relay variants.',
+      settings.mode === 'update' &&
+        typeof result.deployed_on === 'string' &&
+        Number.isFinite(Date.parse(result.deployed_on)),
+      'Update requires an existing Relay deployment.',
     );
   }
 }
@@ -164,6 +165,8 @@ async function run(dry, env) {
       'deploy',
       '--config',
       'wrangler.jsonc',
+      '--name',
+      worker,
       '--no-autoconfig',
       '--strict',
       '--var',
