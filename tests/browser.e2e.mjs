@@ -54,6 +54,25 @@ test(
         true,
       );
     try {
+      // The first artifact is a self-contained, offline map of all seven views.
+      const preview = await context.newPage();
+      await preview.goto(new URL('../docs/ui-preview.html', import.meta.url).href);
+      for (const size of [
+        { width: 1360, height: 820 },
+        { width: 390, height: 844 },
+      ]) {
+        await preview.setViewportSize(size);
+        for (const id of ['login', 'dm', 'create', 'group', 'trace', 'agents', 'consent']) {
+          await preview.locator('header a[href="#' + id + '"]').click();
+          await preview.locator('#' + id + ' h1').waitFor();
+          assert.equal(await preview.locator('article section:visible').count(), 1);
+          assert.equal(
+            await preview.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+            true,
+          );
+        }
+      }
+      await preview.close();
       await page.goto(h.origin);
       await page.getByLabel('アクセスキー').fill(h.owner);
       await click('ログイン');
@@ -111,6 +130,11 @@ test(
       await click('会話リスト', mobile);
       await click('Dot', mobile);
       await text('検索画面で必要な状態を整理してください。', mobile);
+      // Losing a tab update cannot lose the durable conversation. Turn the
+      // second tab back into a fresh reader after a second synthetic post.
+      await mobile.reload();
+      await text('@dot　返信あり', mobile);
+      await noOverflow(mobile);
       await msg.fill('@unknown 宛先にいない Bot');
       assert.equal(await by('送信').isDisabled(), true);
       await msg.fill('<img src=x onerror=alert(1)>');

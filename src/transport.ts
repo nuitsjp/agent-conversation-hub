@@ -13,7 +13,11 @@ export function signingKey(s: unknown) {
   } catch {
     throw new Error('invalid_secret');
   }
-  assert(key.length >= 24 && key.length <= 64 && 'whsec_' + base64(key) === s, 'invalid_secret');
+  const canonical = 'whsec_' + base64(key);
+  assert(
+    key.length >= 24 && key.length <= 64 && (canonical === s || canonical.replace(/=+$/, '') === s),
+    'invalid_secret',
+  );
   return key;
 }
 export async function signature(secret: string, id: string, time: string, body: string) {

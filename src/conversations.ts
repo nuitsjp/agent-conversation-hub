@@ -139,6 +139,7 @@ export function state(db: Store, env: Env, url: URL) {
     bots,
     more,
     local: local(env),
+    serverTime: Date.now(),
     simulator: local(env) && env.REDIRECT_URI ? new URL(env.REDIRECT_URI).origin : null,
     messages: messages
       .reverse()

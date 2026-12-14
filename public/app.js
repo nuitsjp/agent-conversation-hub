@@ -5,6 +5,9 @@ let state,
   room,
   view = [],
   requestId = 0,
+  inFlight = 0,
+  deferredRefresh = false,
+  expirationTimer,
   socket,
   retryTimer,
   syncTimer,
@@ -26,6 +29,8 @@ function toast(text) {
 }
 function clear() {
   requestId++;
+  deferredRefresh = false;
+  clearTimeout(expirationTimer);
   clearTimeout(syncTimer);
   clearTimeout(retryTimer);
   const old = socket;
@@ -208,7 +213,18 @@ function timeline() {
 async function load(next = room, { older = false, bottom = false } = {}) {
   const rid = ++requestId;
   const path = 'state' + (next ? '?room=' + esc(next) : '') + (older ? '&before=' + view[0].seq : '');
-  const s = await api(path);
+  // Never let a socket invalidation cancel navigation or a request for older messages.
+  inFlight++;
+  let s;
+  try {
+    s = await api(path);
+  } finally {
+    inFlight--;
+    if (!inFlight && deferredRefresh) {
+      deferredRefresh = false;
+      sync();
+    }
+  }
   if (rid !== requestId) return;
   const sameRoom = room === s.room,
     history = $('history');
@@ -233,6 +249,10 @@ async function load(next = room, { older = false, bottom = false } = {}) {
   if (older || !retained || oldFirst >= newFirst) $('older').hidden = !s.more;
   state = s;
   room = s.room;
+  clearTimeout(expirationTimer);
+  const expiry = Math.min(...s.bots.filter((b) => b.expires).map((b) => b.expires));
+  if (Number.isFinite(expiry))
+    expirationTimer = setTimeout(sync, Math.max(1000, expiry - s.serverTime + 100));
   $('login').hidden = true;
   $('app').hidden = false;
   rails();
@@ -265,6 +285,10 @@ function settings() {
 function sync() {
   clearTimeout(syncTimer);
   syncTimer = setTimeout(() => {
+    if (inFlight) {
+      deferredRefresh = true;
+      return;
+    }
     if (state) load().catch(problem);
   }, 65);
 }
