@@ -92,19 +92,21 @@ export async function preflightTarget(settings, send = fetch) {
   const rows = inventory.result;
   error(
     Array.isArray(rows) &&
+      rows.every((row) => typeof row?.name === 'string' && row.name.length > 0) &&
       (inventory.result_info?.total_count ?? rows.length) === rows.length &&
       (inventory.result_info?.total_pages ?? 1) <= 1,
     'Cloudflare Worker inventory was not complete. No deployment was attempted.',
   );
+  // Names used by other projects in the selected account are not deployment targets.
+  // Treat common Relay environment names as ambiguous rather than assume a clean bootstrap.
+  const reserved = new Set([worker, worker + '-production', worker + '-preview']);
+  const matches = rows.filter((row) => reserved.has(row.name.toLowerCase()));
   if (settings.mode === 'bootstrap') {
-    error(
-      rows.length === 0,
-      'Bootstrap requires an empty dedicated Workers account; no overwrite allowed.',
-    );
+    error(matches.length === 0, 'A Relay Worker name is already in use; no overwrite allowed.');
   } else {
     error(
-      settings.mode === 'update' && rows.length === 1 && rows[0]?.name === worker,
-      'Update requires the dedicated account to contain only the existing Relay Worker.',
+      settings.mode === 'update' && matches.length === 1 && matches[0].name === worker,
+      'Update requires the exact existing Relay Worker and no conflicting Relay variants.',
     );
   }
 }

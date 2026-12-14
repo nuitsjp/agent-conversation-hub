@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: bootstrap for an empty account; update only for an existing Relay Worker
+        description: bootstrap for a new Relay Worker; update only for this existing Worker
         required: true
         default: bootstrap
         type: choice

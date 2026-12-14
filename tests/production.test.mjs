@@ -111,7 +111,7 @@ test('Cloudflare preflight reads only the scoped account, refuses redirects, and
   );
 });
 
-test('bootstrap never overwrites; update requires one existing Relay Worker and no other Workers', async () => {
+test('bootstrap and update only consider Relay names in an otherwise shared account', async () => {
   const settings = readDeploymentInputs(valid());
   const relay = { name: 'agent-conversation-hub', id: 'fixture-only-worker' };
   const other = { name: 'different-worker' };
@@ -127,14 +127,17 @@ test('bootstrap never overwrites; update requires one existing Relay Worker and 
           total_pages: rows.length === total ? 1 : 2,
         },
       });
-  await preflightTarget(settings, simulate([]));
-  await assert.rejects(preflightTarget(settings, simulate([relay])), /no overwrite/);
-  await assert.rejects(preflightTarget(settings, simulate([other])), /no overwrite/);
+  const alt = { name: 'agent-conversation-hub-preview' };
+  const wrongCase = { name: 'Agent-Conversation-Hub' };
+  for (const rows of [[], [other]]) await preflightTarget(settings, simulate(rows));
+  for (const rows of [[relay], [alt, other], [wrongCase]])
+    await assert.rejects(preflightTarget(settings, simulate(rows)), /no overwrite/);
   const update = { ...settings, mode: 'update' };
-  await preflightTarget(update, simulate([relay]));
-  for (const rows of [[], [other], [relay, other]])
-    await assert.rejects(preflightTarget(update, simulate(rows)), /only the existing Relay Worker/);
+  for (const rows of [[relay], [relay, other]]) await preflightTarget(update, simulate(rows));
+  for (const rows of [[], [other], [alt], [relay, alt], [wrongCase]])
+    await assert.rejects(preflightTarget(update, simulate(rows)), /exact existing Relay Worker/);
   await assert.rejects(preflightTarget(update, simulate([relay], 2)), /not complete/);
+  await assert.rejects(preflightTarget(update, simulate([relay, {}])), /not complete/);
 });
 
 test('capture the actual version only for the intended Worker from Wrangler structured output', () => {
