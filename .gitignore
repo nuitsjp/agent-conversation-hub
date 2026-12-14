@@ -1,0 +1,12 @@
+node_modules/
+.dev.vars*
+.env*
+.wrangler/
+.local/
+test-results/
+coverage/
+*.log
+*.pem
+*.key
+dist/
+!.dev.vars.example

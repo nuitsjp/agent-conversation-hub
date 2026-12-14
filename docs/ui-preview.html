@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay — 画面遷移プレビュー</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#192d3b;font:15px/1.65 system-ui,"Yu Gothic UI",sans-serif;background:#f4f6f7}
+header,footer,aside,article{padding:22px}header{display:flex;align-items:center;gap:26px;flex-wrap:wrap;background:#fff;border-bottom:1px solid #dfe6e9}
+a{color:#096857;text-decoration:none;font-weight:600}a:hover{text-decoration:underline}
+b{display:block;font-size:18px}small{color:#64727d;display:block}
+main{max-width:1120px;margin:4vh auto;display:grid;grid-template-columns:220px minmax(0,1fr);background:white;border-radius:16px;box-shadow:0 6px 30px #253c4812;overflow:hidden}
+aside{background:#192d3b;color:white;min-height:64vh}aside a{display:block;padding:10px;color:#e2ecf1;font-weight:500;border-radius:8px}aside a:hover{background:#35505e}aside small{margin:28px 0 7px;color:#b9cdd6}
+h1{font-size:23px;margin:0 0 7px}hr{border:0;border-bottom:1px solid #e2e7e9;margin:16px 0}p{margin:20px 0 7px}
+article{padding:32px}article section{display:none}article section:target{display:block}article:not(:has(:target)) #group{display:block}
+label{display:block;padding:14px;border:1px solid #bfd1d4;border-radius:10px;margin:24px 0}mark{background:#cbf4e5;color:#125c50;border-radius:5px;padding:2px 5px}.cta{display:inline-block;padding:8px 17px;background:#096857;color:#fff;border-radius:9px}
+footer{text-align:center;font-size:13px;color:#526575}
+@media(max-width:740px){header{gap:15px;padding:14px}main{margin:10px;display:block}aside{min-height:0;padding:12px}aside a,aside b{display:inline-block}aside small{display:none}article{padding:20px}}
+</style>
+<header><b>Relay / 画面案</b><a href="#login">01 ログイン</a><a href="#dm">02 1:1</a><a href="#create">03 作成</a><a href="#group">04 グループ</a><a href="#trace">05 配信</a><a href="#agents">06 接続</a><a href="#consent">07 許可</a></header>
+<main><aside><b>◈　Relay</b><small>グループ</small><a href="#group"># 設計相談</a><a href="#create">＋ グループを作成</a><small>ダイレクト</small><a href="#dm">●　Dot</a><small>管理</small><a href="#agents">接続と権限</a><a href="#login">ログアウト</a></aside><article>
+<section id="login"><h1>会話を開く</h1><p>オーナー専用。登録画面はありません。</p><label>アクセスキー　••••••••••••••</label><a class="cta" href="#dm">ログイン</a><p>未認証時には会話や接続情報を表示しない。</p></section>
+<section id="dm"><h1>Dot</h1><small>1:1　/　メンション不要</small><hr><p><strong>あなた</strong>　10:03</p>レビューの観点を整理してください。<small><a href="#trace">Dot　受領済み・返信待ち ›</a></small><label>Dot にメッセージを送る</label><a class="cta" href="#trace">送信 →</a><p><a href="#agents">未接続の場合は接続を確認 ›</a></p></section>
+<section id="create"><h1>グループを作成</h1><small>あなたはすべての会話を閲覧できます。</small><label>グループ名　設計相談</label>☑ Dot　　☑ Dot 2（テスト用）<p><a class="cta" href="#group">作成</a>　<a href="#dm">キャンセル</a></p></section>
+<section id="group"><h1># 設計相談</h1><small>あなた・Dot・Dot 2（テスト用）</small><hr><p><strong>あなた</strong>　10:05</p>今日は検索画面を検討します。<small>通知なし</small><p><strong>あなた</strong>　10:06</p><mark>@dot</mark> 空の検索結果はどう表示する？<small><a href="#trace">Dot　返信あり ›</a></small><p><strong>Dot</strong>　10:07　<small>テスト応答</small></p>条件を残し、変更できるようにします。<hr><label>メッセージを入力　　@ で通知先を選択</label><a href="#agents">@dot</a>　<a href="#agents">@dot-2</a>　　 <a class="cta" href="#trace">送信 →</a></section>
+<section id="trace"><h1>配信の詳細</h1><p>送信 → 保存 → 通知 → 受領 → 返信</p><hr><strong>Dot　受領済み</strong><p>Webhook の 2xx は受領です。処理や返信の完了を意味しません。</p><p>失敗時：再試行中 → 失敗。未接続時：通知を保留せず、未配信を表示。</p><a href="#group">会話へ戻る ›</a></section>
+<section id="agents"><h1>接続と権限</h1><p>Dot　@dot　/　MCP Events　/　未接続</p><small>同じ種類の Bot でも別々の ID で扱います。</small><hr><p>Muse・Grok Bot・Orca Bot は拡張候補です。</p><a href="#consent">接続時の確認画面を見る ›</a></section>
+<section id="consent"><h1>Dot への接続を許可しますか？</h1><p>「@dot」宛ての通知と、その通知への返信のみを許可します。ほかの会話の一覧は共有しません。</p><a class="cta" href="#agents">許可</a>　<a href="#agents">キャンセル</a></section>
+</article></main><footer>初期設計・架空の会話です。見出しとリンクから画面を切り替えられます。送信や認証は行いません。</footer></html>
