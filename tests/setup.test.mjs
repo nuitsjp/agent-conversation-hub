@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
-test('future provisioning helper stays offline, generates separate values, leaves callbacks disabled and never overwrites', async (t) => {
+
+test('provisioning helper generates only owner and vault keys, stays offline and never overwrites', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'relay-setup-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const helper = fileURLToPath(new URL('../scripts/prepare-secrets.mjs', import.meta.url));
@@ -17,14 +18,15 @@ test('future provisioning helper stays offline, generates separate values, leave
   assert.equal(run.status, 0);
   const path = join(dir, '.local', 'worker-secrets.json');
   const s = JSON.parse(await readFile(path, 'utf8'));
+  assert.deepEqual(Object.keys(s).sort(), ['OWNER_KEY', 'PUBLIC_ORIGIN', 'VAULT_KEY']);
   assert.equal(s.PUBLIC_ORIGIN, origin);
-  assert.equal(s.CALLBACK_PREFIX, undefined);
-  const client = JSON.parse(s.OAUTH_CLIENT_SECRETS).dot;
-  assert.equal(new Set([s.OWNER_KEY, client, s.VAULT_KEY]).size, 3);
-  for (const value of [s.OWNER_KEY, client, s.VAULT_KEY]) {
+  assert.notEqual(Buffer.from(s.OWNER_KEY, 'base64url').toString('base64'), s.VAULT_KEY);
+  for (const value of [s.OWNER_KEY, s.VAULT_KEY]) {
     assert.equal(Buffer.from(value, 'base64').length, 32);
     assert.ok(!run.stdout.includes(value));
   }
-  assert.notEqual(invoke(origin).status, 0);
+  const second = invoke(origin);
+  assert.notEqual(second.status, 0);
+  assert.ok(!second.stderr.includes(s.OWNER_KEY) && !second.stderr.includes(s.VAULT_KEY));
   assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), s);
 });

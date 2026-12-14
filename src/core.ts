@@ -8,6 +8,7 @@ export type Env = {
   BOTS: Bot[];
   OAUTH_CLIENT_SECRETS?: string;
   REDIRECT_URI?: string;
+  DOT_CONNECT_ENABLED?: boolean;
   CALLBACK_PREFIX?: string;
   CALLBACK_MODE?: 'pinned' | 'operator-front-door' | 'loopback';
 };
@@ -45,6 +46,7 @@ export function bodyText(v: unknown, n = 4000) {
 }
 export const local = (env: Env) =>
   env.CALLBACK_MODE === 'loopback' && /^http:\/\/127\.0\.0\.1:[1-9]\d{1,4}$/.test(env.PUBLIC_ORIGIN);
+export const dotConnectionEnabled = (env: Env) => local(env) || env.DOT_CONNECT_ENABLED === true;
 export const agent = (env: Env, id: string) => env.BOTS.find((b) => b.id === id && b.kind === 'dot');
 export function configured(env: Env) {
   const origin = env.PUBLIC_ORIGIN;

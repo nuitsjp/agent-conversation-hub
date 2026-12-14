@@ -12,6 +12,19 @@
 | `npm run demo` | 別の保存領域で同種 2 台を表示。模擬接続と返信を確認 |
 | [GitHub Actions](../.github/workflows/verify.yml) | 手動実行専用。課金枠を使わないよう未実行。ローカル結果を CI の成功とは扱わない |
 
+## CI 配置追加の検証
+
+2026-12-15（JST）、Windows の Node 24.22.1 と Edge で、型チェック、Node.js テスト 36 件、Edge E2E 1 件、通常・本番用の Wrangler ドライランに合格しました。通常ビルドは 81.58 KiB（gzip 20.88 KiB）。両ワークフローは actionlint 1.7.12 で検査しました。配置ジョブと同じ `npm ci --ignore-scripts --no-audit --no-fund` に続く本番ドライランも、独立した clone で確認しました。
+
+
+```powershell
+npm ci
+npm run verify
+npm run deploy:dry-run
+```
+
+[本番用の回帰テスト](../tests/production.test.mjs) は、誤ったブランチ・所有者・プラン・アカウントの拒否、初回配置と更新の対象チェック、Wrangler のバージョン記録、HTTPS オリジンでのログイン／ログアウトと MCP 停止を検査します。Cloudflare サブドメイン API は差し替え、HTTPS 用ルーティングはローカルの workerd で検査し、公開エッジへの接続はしません。ドライランでは短命なテスト専用鍵を使用します。GitHub ランナーと実エッジの結果は [Actions](https://github.com/nuitsjp/agent-conversation-hub/actions) を参照します。
+
 ### 主な観測結果
 
 - **2 台の識別**：両方を接続し、メンションなしは通知 0 件、`@dot` だけならその 1 台、両方を指定すれば別々のイベント ID で 2 件。Bot の返信本文中のメンションでは新規通知なし。

@@ -1,6 +1,6 @@
 # Relay | Agent Conversation Hub
 
-人間 1 人と複数の Bot インスタンスの会話を、オーナー専用の画面に集めるためのサービスです。初期構成は人間 1 人と Dot 1 台です。Cloudflare Workers Free を想定し、現時点で実際の Cloudflare・Dot には接続していません。
+人間 1 人と複数の Bot インスタンスの会話を、オーナー専用の画面に集めるためのサービスです。初期構成は人間 1 人と Dot 1 台です。Cloudflare Workers Free を想定し、GitHub Actions 経由でのみ配置します。初回配置では本物の Dot への接続を無効にします。
 
 ![Relay のグループ会話。模擬 Dot が 2 台参加し、@dot のみが返信した状態](docs/relay-desktop.png)
 
@@ -34,7 +34,7 @@ npm run dev
 | ブラウザ間の同期 | 変更だけを WebSocket で通知。切断後は保存済みの履歴を再取得 |
 | Dot | OAuth・MCP Events・返信ツールを実装。接続先はローカルの模擬クライアントで検証。本番の接続可否は別途確認 |
 | Muse / Grok Bot / Orca Bot | 種別と個体を分けて定義。各製品の接続・配信は未実装 |
-| Cloudflare Free | Workers Static Assets + SQLite Durable Object。ローカル実行・ビルドまで。配置も実アカウントでの使用量測定も未実施 |
+| Cloudflare Free | Workers Static Assets + SQLite Durable Object。ローカル実行・ビルドまで。[手動の配置ワークフロー](.github/workflows/deploy.yml) と本番スモークを実装。実配置結果は Actions で確認 |
 
 ```mermaid
 flowchart LR
@@ -48,4 +48,4 @@ flowchart LR
 
 ## 検証
 
-`npm run verify` で整形・型チェック、Node.js のテスト、実ブラウザの E2E、配置を伴わないビルドを実行します。ブラウザの準備や各項目の結果は [検証記録](docs/verification.md) にあります。GitHub Actions は手動実行のみです。
+`npm run verify` で整形・型チェック、Node.js のテスト、実ブラウザの E2E、配置を伴わないビルドを実行します。ブラウザの準備や各項目の結果は [検証記録](docs/verification.md) にあります。GitHub Actions は手動実行のみです。配置には [専用 Free アカウントと GitHub Environment の設定](docs/cloudflare.md#2-初回配置前の設定) が必要です。

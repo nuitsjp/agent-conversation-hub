@@ -1,5 +1,5 @@
 import ipaddr from 'ipaddr.js';
-import { assert, local, readText, record } from './core';
+import { assert, dotConnectionEnabled, local, readText, record } from './core';
 import type { Env } from './core';
 
 // Operator chooses ONE exact provider origin and path prefix before a subscription
@@ -9,7 +9,7 @@ export function destination(env: Env, value: unknown) {
     typeof value === 'string' && value.length <= 2048 && !/[\s\\#]/.test(value),
     'invalid_callback',
   );
-  assert(env.CALLBACK_PREFIX, 'callback_disabled');
+  assert(dotConnectionEnabled(env) && env.CALLBACK_PREFIX, 'callback_disabled');
   let url: URL, prefix: URL;
   try {
     url = new URL(value);

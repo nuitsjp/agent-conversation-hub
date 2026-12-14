@@ -161,7 +161,9 @@ export function connections(state, onChange) {
       'muted',
       state.local
         ? 'ローカルの模擬受信側にだけ通知します。実際の Dot には送信しません。'
-        : 'MCP Events を使います。通知を受け取れるのは、1:1 の相手かグループのメンション先だけです。',
+        : state.dotConnectionEnabled
+          ? 'MCP Events を使います。通知を受け取れるのは、1:1 の相手かグループのメンション先だけです。'
+          : 'この環境では Dot 接続が無効です。投稿は保存されますが、Dot には通知されません。',
     ),
   );
   for (const b of state.bots) {
@@ -200,7 +202,7 @@ export function connections(state, onChange) {
     }
     el.append(item);
   }
-  if (!state.local) {
+  if (!state.local && state.dotConnectionEnabled) {
     const code = node('code', 'endpoint', location.origin + '/mcp');
     el.append(node('p', 'muted', 'プラグインの接続先（個別の OAuth 設定が必要です）'), code);
   }

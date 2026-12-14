@@ -1,9 +1,19 @@
 import { current } from './auth';
-import { assert, bodyText, local, only, parseMentionIds, random, uuid } from './core';
+import {
+  assert,
+  bodyText,
+  dotConnectionEnabled,
+  local,
+  only,
+  parseMentionIds,
+  random,
+  uuid,
+} from './core';
 import type { Env } from './core';
 import type { Delivery, Message, Room, Store } from './store';
 
 function active(db: Store, env: Env, bot: string) {
+  if (!dotConnectionEnabled(env)) return;
   const g = db.grant(bot),
     s = db.subscription(bot);
   return g && current(g, env) && s && s.generation === g.generation && s.expires > Date.now()
@@ -139,6 +149,7 @@ export function state(db: Store, env: Env, url: URL) {
     bots,
     more,
     local: local(env),
+    dotConnectionEnabled: dotConnectionEnabled(env),
     serverTime: Date.now(),
     simulator: local(env) && env.REDIRECT_URI ? new URL(env.REDIRECT_URI).origin : null,
     messages: messages

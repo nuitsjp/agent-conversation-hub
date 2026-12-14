@@ -33,7 +33,12 @@ const mod = await import(
   'data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].contents).toString('base64')
 );
 const prefix = 'https://fixture.chatgpt.com/test-callback/';
-const env = { PUBLIC_ORIGIN: 'https://relay.invalid', CALLBACK_PREFIX: prefix, CALLBACK_MODE: 'pinned' };
+const env = {
+  PUBLIC_ORIGIN: 'https://relay.invalid',
+  CALLBACK_PREFIX: prefix,
+  CALLBACK_MODE: 'pinned',
+  DOT_CONNECT_ENABLED: true,
+};
 const url = prefix + 'addressed';
 const secret = 'whsec_' + vaultKey();
 const run = (settings = env, guard = () => true) =>
@@ -57,6 +62,11 @@ test('deployment fails closed on missing settings and on any production use of t
     assert.equal(mod.configured({ ...valid, ...overrides }), false);
   }
   assert.throws(() => mod.destination({ ...env, CALLBACK_PREFIX: undefined }, url));
+  assert.throws(() => mod.destination({ ...env, DOT_CONNECT_ENABLED: false }, url), /callback_disabled/);
+  assert.throws(
+    () => mod.destination({ ...env, DOT_CONNECT_ENABLED: undefined }, url),
+    /callback_disabled/,
+  );
   assert.equal(mod.destination(env, url).href, url);
   for (const bad of [
     prefix + '../other',
