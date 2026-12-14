@@ -16,6 +16,7 @@ const valid = () => ({
   CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32),
   CLOUDFLARE_WORKERS_SUBDOMAIN: 'relay-ci-fixture',
   RELAY_WORKERS_PLAN: 'free',
+  RELAY_DEPLOY_MODE: 'bootstrap',
   CLOUDFLARE_API_TOKEN: 'cfat_ci-test-only-abcdefghijklmnopqrstuv',
   RELAY_OWNER_KEY: key(),
   RELAY_VAULT_KEY: vaultKey(),
@@ -80,30 +81,60 @@ test('production settings fail closed on missing keys, an unconfirmed Free plan 
   );
 });
 
-test('Cloudflare preflight agrees with the exact account subdomain, refuses redirects and stops on mismatch', async () => {
+test('Cloudflare preflight reads only the scoped account, refuses redirects, and stops on subdomain mismatch', async () => {
   const env = valid();
   const settings = readDeploymentInputs(env);
+  const calls = [];
   const send = async (url, init) => {
-    assert.equal(
-      url,
-      'https://api.cloudflare.com/client/v4/accounts/' +
-        env.CLOUDFLARE_ACCOUNT_ID +
-        '/workers/subdomain',
-    );
+    calls.push(url);
+    const root =
+      'https://api.cloudflare.com/client/v4/accounts/' + env.CLOUDFLARE_ACCOUNT_ID + '/workers/';
+    assert.ok(url === root + 'subdomain' || url === root + 'workers');
     assert.equal(init.method, 'GET');
     assert.equal(init.redirect, 'error');
     assert.equal(init.headers.authorization, 'Bearer ' + env.CLOUDFLARE_API_TOKEN);
-    return Response.json({ success: true, result: { subdomain: env.CLOUDFLARE_WORKERS_SUBDOMAIN } });
+    return Response.json({
+      success: true,
+      result: url === root + 'subdomain' ? { subdomain: env.CLOUDFLARE_WORKERS_SUBDOMAIN } : [],
+    });
   };
   await preflightTarget(settings, send);
+  assert.equal(calls.length, 2);
   await assert.rejects(
     preflightTarget({ ...settings, subdomain: 'not-the-account-subdomain' }, send),
     /does not match/,
   );
+  assert.equal(calls.length, 3);
   await assert.rejects(
     preflightTarget(settings, async () => new Response('', { status: 403 })),
     /403/,
   );
+});
+
+test('bootstrap never overwrites; update requires one existing Relay Worker and no other Workers', async () => {
+  const settings = readDeploymentInputs(valid());
+  const relay = { name: 'agent-conversation-hub', id: 'fixture-only-worker' };
+  const other = { name: 'different-worker' };
+  const simulate =
+    (rows, total = rows.length) =>
+    async (url) =>
+      Response.json({
+        success: true,
+        result: url.endsWith('subdomain') ? { subdomain: settings.subdomain } : rows,
+        result_info: {
+          count: rows.length,
+          total_count: total,
+          total_pages: rows.length === total ? 1 : 2,
+        },
+      });
+  await preflightTarget(settings, simulate([]));
+  await assert.rejects(preflightTarget(settings, simulate([relay])), /no overwrite/);
+  await assert.rejects(preflightTarget(settings, simulate([other])), /no overwrite/);
+  const update = { ...settings, mode: 'update' };
+  await preflightTarget(update, simulate([relay]));
+  for (const rows of [[], [other], [relay, other]])
+    await assert.rejects(preflightTarget(update, simulate(rows)), /only the existing Relay Worker/);
+  await assert.rejects(preflightTarget(update, simulate([relay], 2)), /not complete/);
 });
 
 test('capture the actual version only for the intended Worker from Wrangler structured output', () => {

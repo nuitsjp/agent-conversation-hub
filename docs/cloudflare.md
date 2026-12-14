@@ -19,7 +19,7 @@ Workers Static Assets、Worker、SQLite-backed Durable Object のみを想定し
 ## 2. 初回配置前の設定
 
 1. **Relay 専用の Cloudflare アカウント**を用意し、Workers のプランが Free であることをダッシュボードで確認します。既存の別プロジェクト用アカウント、独自ドメイン、支払い登録、プラン変更は不要です。
-2. そのアカウントに [`workers.dev` サブドメイン](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/) を登録します。Worker 名 `agent-conversation-hub` が未使用であることを確認します。アカウント ID とサブドメインのラベルだけ控えます。たとえば `relay-example.workers.dev` ならラベルは `relay-example` です。
+2. そのアカウントに [`workers.dev` サブドメイン](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/) を登録します。Worker 一覧が空で、名前 `agent-conversation-hub` が未使用であることを確認します。アカウント ID とサブドメインのラベルだけ控えます。たとえば `relay-example.workers.dev` ならラベルは `relay-example` です。
 3. [Account API Tokens](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/) で Relay CI 専用トークンを作ります。初回 Worker 作成に必要な [Workers 製品の Admin 相当](https://developers.cloudflare.com/workers/authorization/workers/)（`Workers Scripts Write/Edit` または `Workers Admin`）を**専用アカウントだけ**に付けます。DNS、請求、他アカウントや製品への権限は付けません。Global API Key や Wrangler の一時ログイン認証は使いません。
 4. [GitHub Environments 設定](https://github.com/nuitsjp/agent-conversation-hub/settings/environments) の `relay-production` に以下を登録します。`main` ブランチのみの制限を維持します。Secret は発行先から入力欄に直接登録し、リポジトリ全体・Issue・チャット・ログには置きません。
 
@@ -43,10 +43,10 @@ npm run prepare:secrets -- https://agent-conversation-hub.YOUR-SUBDOMAIN.workers
 
 ## 3. GitHub Actions から配置
 
-[Deploy Relay to Cloudflare (manual)](https://github.com/nuitsjp/agent-conversation-hub/actions/workflows/deploy.yml) の **Run workflow** で `main` を実行します。対象は所有者の手動実行だけです。別ブランチ・fork・push や、配置直前に `main` と違うと判明した実行では配置しません。手元の `wrangler deploy` は使いません。
+[Deploy Relay to Cloudflare (manual)](https://github.com/nuitsjp/agent-conversation-hub/actions/workflows/deploy.yml) の **Run workflow** で `main` を実行します。初回は `bootstrap`、Relay が配置済みであることを確認してから更新する場合は `update` を選びます。対象は所有者の手動実行だけです。別ブランチ・fork・push や、配置直前に `main` と違うと判明した実行では配置しません。手元の `wrangler deploy` は使いません。
 
 1. 配置権限なしで `npm ci`、型・Node.js テスト・Chromium E2E、通常と本番相当の Wrangler ドライランを実行。
-2. `relay-production` 環境の配置ジョブで、Cloudflare API からアカウントとサブドメインを照合。合わなければアップロード前に停止。検証済みコードと 2 つの実行時秘密鍵を、同じ配置で Worker に適用。
+2. `relay-production` 環境の配置ジョブで、Cloudflare API からアカウントとサブドメインを照合。初回は [Worker 一覧](https://developers.cloudflare.com/api/workers/methods/list/) が空、更新は既存の Relay Worker のみの場合に限りアップロードに進みます。検証済みコードと 2 つの実行時秘密鍵を、同じ配置で Worker に適用。
 3. Cloudflare が返した Worker バージョン ID と URL を Actions の Summary に記録。公開 HTTPS のログイン画面と CSP、未認証拒否、別オリジンからのログイン拒否、安全なセッション、ログアウト、Dot の停止を確認。会話を作成せず、履歴にもアクセスしません。
 4. 利用者は `https://agent-conversation-hub.<ラベル>.workers.dev` を開き、保管した `OWNER_KEY` でログインします。静的ファイルとログイン入口だけが公開され、会話は認証後です。
 

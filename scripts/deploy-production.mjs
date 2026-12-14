@@ -26,6 +26,7 @@ export function readDeploymentInputs(env) {
     'CLOUDFLARE_ACCOUNT_ID is missing or malformed.',
   );
   error(env.RELAY_WORKERS_PLAN === 'free', 'RELAY_WORKERS_PLAN must be free (operator verified).');
+  error(['bootstrap', 'update'].includes(env.RELAY_DEPLOY_MODE), 'Select bootstrap or update.');
   error(
     /^cfat_[\w-]{20,150}$/.test(env.CLOUDFLARE_API_TOKEN ?? ''),
     'A scoped Account API token is required.',
@@ -40,6 +41,7 @@ export function readDeploymentInputs(env) {
     origin,
     subdomain: env.CLOUDFLARE_WORKERS_SUBDOMAIN,
     account: env.CLOUDFLARE_ACCOUNT_ID,
+    mode: env.RELAY_DEPLOY_MODE,
     token: env.CLOUDFLARE_API_TOKEN,
     workerSecrets: { OWNER_KEY: env.RELAY_OWNER_KEY, VAULT_KEY: env.RELAY_VAULT_KEY },
   };
@@ -59,11 +61,11 @@ export function trustedDispatch(env) {
   );
 }
 
-export async function preflightTarget({ account, token, subdomain }, send = fetch) {
+async function workerApi({ account, token }, endpoint, send) {
   let answer, status;
   try {
     const res = await send(
-      'https://api.cloudflare.com/client/v4/accounts/' + account + '/workers/subdomain',
+      'https://api.cloudflare.com/client/v4/accounts/' + account + '/workers/' + endpoint,
       {
         method: 'GET',
         headers: { authorization: 'Bearer ' + token, accept: 'application/json' },
@@ -74,13 +76,37 @@ export async function preflightTarget({ account, token, subdomain }, send = fetc
     status = res.status;
     if (res.ok) answer = await res.json();
   } catch {
-    throw new Error('Cloudflare workers.dev preflight did not return a valid response.');
+    throw new Error('Cloudflare ' + endpoint + ' preflight did not return a valid response.');
   }
-  error(answer?.success === true, 'Cloudflare workers.dev preflight failed (HTTP ' + status + ').');
+  error(answer?.success === true, 'Cloudflare ' + endpoint + ' preflight failed (HTTP ' + status + ').');
+  return answer;
+}
+
+export async function preflightTarget(settings, send = fetch) {
+  const answer = await workerApi(settings, 'subdomain', send);
   error(
-    answer.result?.subdomain === subdomain,
+    answer.result?.subdomain === settings.subdomain,
     'Configured workers.dev subdomain does not match the account. No deployment was attempted.',
   );
+  const inventory = await workerApi(settings, 'workers', send);
+  const rows = inventory.result;
+  error(
+    Array.isArray(rows) &&
+      (inventory.result_info?.total_count ?? rows.length) === rows.length &&
+      (inventory.result_info?.total_pages ?? 1) <= 1,
+    'Cloudflare Worker inventory was not complete. No deployment was attempted.',
+  );
+  if (settings.mode === 'bootstrap') {
+    error(
+      rows.length === 0,
+      'Bootstrap requires an empty dedicated Workers account; no overwrite allowed.',
+    );
+  } else {
+    error(
+      settings.mode === 'update' && rows.length === 1 && rows[0]?.name === worker,
+      'Update requires the dedicated account to contain only the existing Relay Worker.',
+    );
+  }
 }
 
 export function readDeployRecord(lines) {
