@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: bootstrap for a new Relay Worker; update only for this existing Worker
+        description: bootstrap for the reserved empty Relay Worker; update for its deployed version
         required: true
         default: bootstrap
         type: choice
@@ -70,6 +70,7 @@ jobs:
       - name: Deploy the verified commit and required runtime secrets
         id: deploy
         env:
+          CLOUDFLARE_WORKER_ID: ${{ vars.CLOUDFLARE_WORKER_ID }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_WORKERS_SUBDOMAIN: ${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}
           RELAY_DEPLOY_MODE: ${{ inputs.mode }}

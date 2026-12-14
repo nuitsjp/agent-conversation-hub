@@ -14,6 +14,7 @@ import { fixture } from './fixture.mjs';
 const origin = productionOrigin('relay-ci-fixture');
 const valid = () => ({
   CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32),
+  CLOUDFLARE_WORKER_ID: 'b'.repeat(32),
   CLOUDFLARE_WORKERS_SUBDOMAIN: 'relay-ci-fixture',
   RELAY_WORKERS_PLAN: 'free',
   RELAY_DEPLOY_MODE: 'bootstrap',
@@ -81,63 +82,72 @@ test('production settings fail closed on missing keys, an unconfirmed Free plan 
   );
 });
 
-test('Cloudflare preflight reads only the scoped account, refuses redirects, and stops on subdomain mismatch', async () => {
+const reserved = (settings) => ({
+  name: 'agent-conversation-hub',
+  id: settings.workerId,
+  deployed_on: null,
+  subdomain: { url: settings.origin, enabled: false },
+  references: { domains: [] },
+});
+
+test('Cloudflare preflight reads only the exact Worker resource and refuses foreign origins or redirects', async () => {
   const env = valid();
   const settings = readDeploymentInputs(env);
-  const calls = [];
+  let calls = 0;
   const send = async (url, init) => {
-    calls.push(url);
-    const root =
-      'https://api.cloudflare.com/client/v4/accounts/' + env.CLOUDFLARE_ACCOUNT_ID + '/workers/';
-    assert.ok(url === root + 'subdomain' || url === root + 'workers');
+    calls++;
+    assert.equal(
+      url,
+      'https://api.cloudflare.com/client/v4/accounts/' +
+        env.CLOUDFLARE_ACCOUNT_ID +
+        '/workers/workers/' +
+        env.CLOUDFLARE_WORKER_ID,
+    );
     assert.equal(init.method, 'GET');
     assert.equal(init.redirect, 'error');
     assert.equal(init.headers.authorization, 'Bearer ' + env.CLOUDFLARE_API_TOKEN);
-    return Response.json({
-      success: true,
-      result: url === root + 'subdomain' ? { subdomain: env.CLOUDFLARE_WORKERS_SUBDOMAIN } : [],
-    });
+    return Response.json({ success: true, result: reserved(settings) });
   };
   await preflightTarget(settings, send);
-  assert.equal(calls.length, 2);
+  assert.equal(calls, 1);
   await assert.rejects(
-    preflightTarget({ ...settings, subdomain: 'not-the-account-subdomain' }, send),
+    preflightTarget({ ...settings, origin: productionOrigin('different-account') }, send),
     /does not match/,
   );
-  assert.equal(calls.length, 3);
+  assert.equal(calls, 2);
   await assert.rejects(
     preflightTarget(settings, async () => new Response('', { status: 403 })),
     /403/,
   );
 });
 
-test('bootstrap and update only consider Relay names in an otherwise shared account', async () => {
+test('bootstrap only deploys a reserved Worker, and update requires its existing deployment', async () => {
   const settings = readDeploymentInputs(valid());
-  const relay = { name: 'agent-conversation-hub', id: 'fixture-only-worker' };
-  const other = { name: 'different-worker' };
-  const simulate =
-    (rows, total = rows.length) =>
-    async (url) =>
-      Response.json({
-        success: true,
-        result: url.endsWith('subdomain') ? { subdomain: settings.subdomain } : rows,
-        result_info: {
-          count: rows.length,
-          total_count: total,
-          total_pages: rows.length === total ? 1 : 2,
-        },
-      });
-  const alt = { name: 'agent-conversation-hub-preview' };
-  const wrongCase = { name: 'Agent-Conversation-Hub' };
-  for (const rows of [[], [other]]) await preflightTarget(settings, simulate(rows));
-  for (const rows of [[relay], [alt, other], [wrongCase]])
-    await assert.rejects(preflightTarget(settings, simulate(rows)), /no overwrite/);
-  const update = { ...settings, mode: 'update' };
-  for (const rows of [[relay], [relay, other]]) await preflightTarget(update, simulate(rows));
-  for (const rows of [[], [other], [alt], [relay, alt], [wrongCase]])
-    await assert.rejects(preflightTarget(update, simulate(rows)), /exact existing Relay Worker/);
-  await assert.rejects(preflightTarget(update, simulate([relay], 2)), /not complete/);
-  await assert.rejects(preflightTarget(update, simulate([relay, {}])), /not complete/);
+  const vacant = reserved(settings);
+  const live = { ...vacant, deployed_on: '2026-12-15T00:10:00Z' };
+  const send = (row) => async () => Response.json({ success: true, result: row });
+  await preflightTarget(settings, send(vacant));
+  for (const abnormal of [
+    live,
+    { ...vacant, deployed_on: undefined },
+    {
+      ...vacant,
+      subdomain: { ...vacant.subdomain, enabled: true },
+    },
+  ])
+    await assert.rejects(preflightTarget(settings, send(abnormal)), /never-deployed/);
+  for (const abnormal of [
+    { ...vacant, id: 'c'.repeat(32) },
+    { ...vacant, name: 'agent-conversation-hub-preview' },
+    { ...vacant, name: 'other-worker' },
+    { ...vacant, references: { domains: ['other.example'] } },
+  ])
+    await assert.rejects(preflightTarget(settings, send(abnormal)), /does not match/);
+  await preflightTarget({ ...settings, mode: 'update' }, send(live));
+  await assert.rejects(
+    preflightTarget({ ...settings, mode: 'update' }, send(vacant)),
+    /existing Relay deployment/,
+  );
 });
 
 test('capture the actual version only for the intended Worker from Wrangler structured output', () => {
