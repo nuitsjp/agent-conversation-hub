@@ -3,6 +3,7 @@ import {
   bodyText,
   DAY,
   digest,
+  dotOnboarding,
   EVENT,
   json,
   jsonBody,
@@ -16,7 +17,7 @@ import {
 } from './core';
 import type { Env } from './core';
 import { bearer, sameGrant, unauthorized } from './auth';
-import { destination } from './destination';
+import { destination, observedProviderOrigin } from './destination';
 import type { Grant, Store } from './store';
 import { signingKey, challenge } from './transport';
 import type { Secrets } from './transport';
@@ -59,6 +60,14 @@ const replyTool = {
     idempotentHint: true,
     openWorldHint: false,
   },
+  securitySchemes: [{ type: 'oauth2', scopes: [SCOPE] }],
+};
+
+const checkTool = {
+  name: 'check_connection',
+  description: 'Check that Relay accepts this OAuth connection. Does not access any conversation.',
+  inputSchema: args,
+  annotations: { readOnlyHint: true, openWorldHint: false },
   securitySchemes: [{ type: 'oauth2', scopes: [SCOPE] }],
 };
 
@@ -111,6 +120,17 @@ async function subscription(
     signingKey(input.secret);
   } catch {
     throw new RpcFailure(-32602, 'Invalid signing secret');
+  }
+  if (dotOnboarding(env)) {
+    sameGrant(g, env, db);
+    db.exec(
+      'INSERT OR REPLACE INTO dot_observations VALUES (?,?,?,?)',
+      g.bot,
+      g.generation,
+      observedProviderOrigin(raw),
+      Date.now(),
+    );
+    throw new RpcFailure(-32015, 'CallbackEndpointError', 'callback_disabled');
   }
   const lifetime = params.ttlMs;
   assert(
@@ -283,10 +303,22 @@ export async function mcp(req: Request, env: Env, db: Store, vault: Vault, notif
         result = await subscription(p, rpc.method === 'events/unsubscribe', g, db, env, vault, notify);
         break;
       case 'tools/list':
-        result = { tools: [replyTool] };
+        result = { tools: dotOnboarding(env) ? [checkTool, replyTool] : [replyTool] };
         break;
       case 'tools/call':
-        result = reply(p, g, db, env, notify);
+        if (dotOnboarding(env)) {
+          if (p.name !== checkTool.name)
+            throw new RpcFailure(-32602, 'Reply delivery is disabled during onboarding');
+          assert(p.arguments === undefined || (record(p.arguments) && !Object.keys(p.arguments).length));
+          const data = { oauth: 'authorized', delivery: 'disabled' };
+          result = {
+            content: [{ type: 'text', text: JSON.stringify(data) }],
+            structuredContent: data,
+            isError: false,
+          };
+        } else {
+          result = reply(p, g, db, env, notify);
+        }
         break;
       default:
         return error(-32601, 'Method not found');

@@ -1,13 +1,13 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { productionOrigin, trustedDispatch } from './deploy-production.mjs';
+import { onboardingRequested, productionOrigin, trustedDispatch } from './deploy-production.mjs';
 
 const need = (ok, description) => {
   if (!ok) throw new Error('Production smoke: ' + description);
 };
 
-export async function smoke(origin, key, send = fetch, tries = 7) {
+export async function smoke(origin, key, send = fetch, tries = 7, onboarding = false) {
   const request = (path, init = {}) =>
     send(origin + path, { ...init, redirect: 'error', signal: AbortSignal.timeout(6000) });
   const post = (path, headers, body = {}) =>
@@ -39,12 +39,33 @@ export async function smoke(origin, key, send = fetch, tries = 7) {
     (await post('/api/login', { Origin: 'https://cross-origin.invalid' })).status === 403,
     'cross-origin login should return 403',
   );
-  for (const path of ['/mcp', '/.well-known/oauth-authorization-server']) {
-    const res = await request(path);
+  if (onboarding) {
+    const mcp = await request('/mcp');
+    const auth = await request('/.well-known/oauth-authorization-server');
     need(
-      res.status === 503 && (await res.json()).error === 'dot_connection_disabled',
-      'Dot must remain disabled on the deployment',
+      mcp.status === 401 && (mcp.headers.get('WWW-Authenticate') ?? '').startsWith('Bearer '),
+      'MCP must require OAuth before discovery',
     );
+    need(auth.status === 200, 'OAuth discovery was not available in onboarding');
+    const metadata = await auth.json();
+    need(
+      metadata.issuer === origin &&
+        metadata.authorization_response_iss_parameter_supported === true &&
+        metadata.code_challenge_methods_supported?.includes('S256'),
+      'OAuth discovery issuer or PKCE does not match',
+    );
+    need(
+      (await request('/api/dot-onboarding')).status === 401,
+      'callback observation must not be available without an owner session',
+    );
+  } else {
+    for (const path of ['/mcp', '/.well-known/oauth-authorization-server']) {
+      const res = await request(path);
+      need(
+        res.status === 503 && (await res.json()).error === 'dot_connection_disabled',
+        'Dot must remain disabled on the deployment',
+      );
+    }
   }
 
   let cookie = '';
@@ -60,6 +81,15 @@ export async function smoke(origin, key, send = fetch, tries = 7) {
       (await request('/api/session', { headers: { Cookie: cookie } })).status === 204,
       'authenticated session should return 204',
     );
+    if (onboarding) {
+      const status = await request('/api/dot-onboarding', { headers: { Cookie: cookie } });
+      need(status.status === 200, 'owner onboarding status was not accessible');
+      const info = await status.json();
+      need(
+        info.onboarding === true && info.deliveryEnabled === false,
+        'onboarding must explicitly disable outbound delivery and replies',
+      );
+    }
   } finally {
     if (/^__Host-relay=[\w-]{43}$/.test(cookie)) {
       need(
@@ -78,9 +108,19 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   try {
     need(trustedDispatch(process.env), 'run this check in the trusted production workflow');
     need(/^[\w-]{43}$/.test(process.env.RELAY_OWNER_KEY ?? ''), 'owner key missing');
-    await smoke(productionOrigin(process.env.CLOUDFLARE_WORKERS_SUBDOMAIN), process.env.RELAY_OWNER_KEY);
+    const onboarding = onboardingRequested(process.env);
+    await smoke(
+      productionOrigin(process.env.CLOUDFLARE_WORKERS_SUBDOMAIN),
+      process.env.RELAY_OWNER_KEY,
+      fetch,
+      7,
+      onboarding,
+    );
+    console.log('HTTPS login page, CSP, private origin, secure owner session and logout verified.');
     console.log(
-      'HTTPS login page, CSP, private origin, secure owner session, logout and disabled Dot verified. No conversation created or read.',
+      onboarding
+        ? 'Dot OAuth discovery enabled; event delivery and replies disabled. No conversation created or read.'
+        : 'Dot disabled. No conversation created or read.',
     );
   } catch (err) {
     console.error(

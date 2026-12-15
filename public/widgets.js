@@ -161,9 +161,11 @@ export function connections(state, onChange) {
       'muted',
       state.local
         ? 'ローカルの模擬受信側にだけ通知します。実際の Dot には送信しません。'
-        : state.dotConnectionEnabled
-          ? 'MCP Events を使います。通知を受け取れるのは、1:1 の相手かグループのメンション先だけです。'
-          : 'この環境では Dot 接続が無効です。投稿は保存されますが、Dot には通知されません。',
+        : state.dotOnboarding
+          ? 'Dot 接続準備中です。OAuth と接続状態だけを確認できます。通知と返信は停止しています。'
+          : state.dotConnectionEnabled
+            ? 'MCP Events を使います。通知を受け取れるのは、1:1 の相手かグループのメンション先だけです。'
+            : 'この環境では Dot 接続が無効です。投稿は保存されますが、Dot には通知されません。',
     ),
   );
   for (const b of state.bots) {

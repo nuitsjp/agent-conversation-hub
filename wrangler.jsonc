@@ -16,7 +16,7 @@
   "migrations": [{"tag":"v1","new_sqlite_classes":["Hub"]}],
   "vars": {
     "BOTS": [{"id":"dot","label":"Dot","kind":"dot"}],
-    "DOT_CONNECT_ENABLED":false,
+    "DOT_STAGE":"disabled",
     "CALLBACK_MODE":"pinned"
   },
   "observability": {"enabled":false}
