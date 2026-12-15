@@ -91,11 +91,12 @@ test('onboarding proves OAuth and MCP discovery with no action, callback contact
     (await rpc('events/list')).result.events.map((e) => e.name),
     ['message.addressed'],
   );
-  assert.equal(
-    (await rpc('tools/list')).result.tools.find((v) => v.name === 'check_connection')?.annotations
-      .readOnlyHint,
-    true,
+  const onboardingTools = (await rpc('tools/list')).result.tools;
+  assert.deepEqual(
+    onboardingTools.map((v) => v.name),
+    ['check_connection'],
   );
+  assert.equal(onboardingTools[0].annotations.readOnlyHint, true);
   assert.deepEqual((await rpc('tools/call', { name: 'check_connection' })).result.structuredContent, {
     oauth: 'authorized',
     delivery: 'disabled',

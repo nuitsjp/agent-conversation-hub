@@ -68,7 +68,7 @@ GitHub の標準 Linux ランナーを使い、検証 10 分・配置 5 分の�
 3. [配置ワークフロー](https://github.com/nuitsjp/agent-conversation-hub/actions/workflows/deploy.yml) を所有者が `main`、`mode=update`、`dot_onboarding=true` で起動し、両ジョブが成功することを確認します。新しいプランや独自ドメインは不要です。停止に戻す場合は同じ手順で `dot_onboarding=false` を選びます。
 4. ChatGPT 側で個人用プラグインとして、名前 **Relay**、サーバー URL `https://<PUBLIC_HOST>/mcp`、認証 **OAuth**、クライアント ID `relay-dot`、手順 2 と同じシークレットを入力します。方式は Streamable HTTP、スコープは `relay:messages`、リソースは接続 URL 自身を使用します。機密クライアントと S256 PKCE を使い、CIMD / DCR は設定しません。
 5. ChatGPT の接続詳細で表示される OAuth リダイレクト URI が `https://chatgpt.com/connector_platform_oauth_redirect` と完全一致することを確認します。違う場合はそのまま進めません。Relay 側の明示的な許可は所有者だけが行い、Relay のオーナー鍵は **Relay のサイトだけ**で入力します。
-6. プラグインの `check_connection` が連携済み・配送停止を返し、イベント一覧に `message.addressed` があることを確認します。Dot からの初回の購読要求は意図的に拒否され、HTTPS challenge は配信されません。署名鍵・コールバックパス・クエリは記録しません。オーナーが Relay へログインして `/api/dot-onboarding` を開くと、最大 1 時間分の最終試行の時刻と、該当する場合に OpenAI のドメイン配下にある HTTPS オリジンだけを確認できます。これは URL の真正性や接続・購読完了を意味しません。接続準備中は `reply_to_message` も実行できません。
+6. プラグインの `check_connection` が連携済み・配送停止を返し、イベント一覧に `message.addressed` があることを確認します。Dot からの初回の購読要求は意図的に拒否され、HTTPS challenge は配信されません。署名鍵・コールバックパス・クエリは記録しません。オーナーが Relay へログインして `/api/dot-onboarding` を開くと、最大 1 時間分の最終試行の時刻と、該当する場合に OpenAI のドメイン配下にある HTTPS オリジンだけを確認できます。これは URL の真正性や接続・購読完了を意味しません。接続準備中は `reply_to_message` をツール一覧に載せず、直接呼び出しても実行できません。将来配送を有効にした後は、プラグインのツールとイベントを再スキャンします。
 
 ### 配送を開始する前の追加条件
 

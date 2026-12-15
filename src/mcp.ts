@@ -303,7 +303,7 @@ export async function mcp(req: Request, env: Env, db: Store, vault: Vault, notif
         result = await subscription(p, rpc.method === 'events/unsubscribe', g, db, env, vault, notify);
         break;
       case 'tools/list':
-        result = { tools: dotOnboarding(env) ? [checkTool, replyTool] : [replyTool] };
+        result = { tools: dotOnboarding(env) ? [checkTool] : [replyTool] };
         break;
       case 'tools/call':
         if (dotOnboarding(env)) {
