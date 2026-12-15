@@ -19,6 +19,20 @@ export function productionOrigin(subdomain) {
   return 'https://' + worker + '.' + subdomain + '.workers.dev';
 }
 
+export function onboardingRequested(env) {
+  const value = env.RELAY_DOT_ONBOARDING ?? 'false';
+  error(value === 'true' || value === 'false', 'dot_onboarding must be true or false.');
+  return value === 'true';
+}
+
+function runtimeBindings(owner, vault, oauth) {
+  return {
+    OWNER_KEY: owner,
+    VAULT_KEY: vault,
+    ...(oauth ? { OAUTH_CLIENT_SECRETS: JSON.stringify({ dot: oauth }) } : {}),
+  };
+}
+
 export function readDeploymentInputs(env) {
   const origin = productionOrigin(env.CLOUDFLARE_WORKERS_SUBDOMAIN);
   error(
@@ -41,13 +55,25 @@ export function readDeploymentInputs(env) {
     Buffer.from(env.RELAY_OWNER_KEY, 'base64url').toString('base64') !== env.RELAY_VAULT_KEY,
     'Generate the owner and vault keys independently.',
   );
+  const onboarding = onboardingRequested(env);
+  const oauth = env.RELAY_DOT_OAUTH_CLIENT_SECRET;
+  if (onboarding) {
+    error(env.RELAY_DEPLOY_MODE === 'update', 'Dot onboarding requires a deployed Relay (update).');
+    error(keyPattern.test(oauth ?? ''), 'Dot onboarding requires RELAY_DOT_OAUTH_CLIENT_SECRET.');
+    error(
+      oauth !== env.RELAY_OWNER_KEY &&
+        Buffer.from(oauth, 'base64url').toString('base64') !== env.RELAY_VAULT_KEY,
+      'Generate the OAuth client secret independently.',
+    );
+  }
   return {
     origin,
+    onboarding,
     workerId: env.CLOUDFLARE_WORKER_ID,
     account: env.CLOUDFLARE_ACCOUNT_ID,
     mode: env.RELAY_DEPLOY_MODE,
     token: env.CLOUDFLARE_API_TOKEN,
-    workerSecrets: { OWNER_KEY: env.RELAY_OWNER_KEY, VAULT_KEY: env.RELAY_VAULT_KEY },
+    workerSecrets: runtimeBindings(env.RELAY_OWNER_KEY, env.RELAY_VAULT_KEY, onboarding ? oauth : null),
   };
 }
 
@@ -126,7 +152,7 @@ export function readDeployRecord(lines) {
   return rec.version_id;
 }
 
-async function run(dry, env) {
+async function run(dry, env, onboardingDryRun = false) {
   error(
     dry || trustedDispatch(env),
     'Deployment is only supported by owner-dispatched GitHub Actions on main.',
@@ -134,10 +160,12 @@ async function run(dry, env) {
   const settings = dry
     ? {
         origin: productionOrigin('ci-rehearsal'),
-        workerSecrets: {
-          OWNER_KEY: randomBytes(32).toString('base64url'),
-          VAULT_KEY: randomBytes(32).toString('base64'),
-        },
+        onboarding: onboardingDryRun,
+        workerSecrets: runtimeBindings(
+          randomBytes(32).toString('base64url'),
+          randomBytes(32).toString('base64'),
+          onboardingDryRun ? randomBytes(32).toString('base64url') : null,
+        ),
       }
     : readDeploymentInputs(env);
   if (!dry) await preflightTarget(settings);
@@ -160,6 +188,7 @@ async function run(dry, env) {
     };
     delete childEnv.RELAY_OWNER_KEY;
     delete childEnv.RELAY_VAULT_KEY;
+    delete childEnv.RELAY_DOT_OAUTH_CLIENT_SECRET;
     const args = [
       'node_modules/wrangler/bin/wrangler.js',
       'deploy',
@@ -171,6 +200,8 @@ async function run(dry, env) {
       '--strict',
       '--var',
       'PUBLIC_ORIGIN:' + settings.origin,
+      '--var',
+      'DOT_STAGE:' + (settings.onboarding ? 'onboarding' : 'disabled'),
       '--secrets-file',
       secrets,
     ];
@@ -203,7 +234,11 @@ async function run(dry, env) {
         completed.stdout.includes('--dry-run: exiting now.'),
         'Wrangler did not confirm the dry run.',
       );
-      console.log('Production bundle and secret bindings: Wrangler dry run passed. No deployment.');
+      console.log(
+        'Production bundle and secret bindings (' +
+          (settings.onboarding ? 'onboarding' : 'disabled') +
+          '): Wrangler dry run passed. No deployment.',
+      );
       return;
     }
     const version = readDeployRecord(await readFile(output, 'utf8'));
@@ -226,6 +261,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       'Use no argument or --dry-run.',
     );
     await run(args.length === 1, process.env);
+    if (args.length) await run(true, process.env, true);
   } catch (err) {
     // Only publish controlled messages; an OS/JSON error could interpolate sensitive input.
     if (err instanceof SyntaxError || err?.code)

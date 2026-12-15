@@ -14,7 +14,17 @@ export async function freePort() {
   await new Promise((res) => s.close(res));
   return port;
 }
-export async function launch({ port, receiver, owner, secret, clients, bots, storage, overrides = {} }) {
+export async function launch({
+  port,
+  receiver,
+  owner,
+  secret,
+  clients,
+  bots,
+  storage,
+  overrides = {},
+  outbound,
+}) {
   const config = JSON.parse(await readFile('wrangler.jsonc', 'utf8'));
   const bundled = await build({
     entryPoints: [config.main],
@@ -47,6 +57,7 @@ export async function launch({ port, receiver, owner, secret, clients, bots, sto
     enableDevRegistry: false,
     workers: [
       {
+        ...(outbound ? { dev: { outboundService: { type: 'fetcher', handler: outbound } } } : {}),
         config: {
           name: config.name,
           compatibilityDate: config.compatibility_date,

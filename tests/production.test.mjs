@@ -82,6 +82,31 @@ test('production settings fail closed on missing keys, an unconfirmed Free plan 
   );
 });
 
+test('only explicit update onboarding places an independently generated confidential client secret', () => {
+  const env = valid();
+  const oauth = key();
+  assert.throws(() => readDeploymentInputs({ ...env, RELAY_DOT_ONBOARDING: 'on' }), /true or false/);
+  const request = { ...env, RELAY_DOT_ONBOARDING: 'true', RELAY_DOT_OAUTH_CLIENT_SECRET: oauth };
+  assert.throws(() => readDeploymentInputs(request), /requires a deployed Relay/);
+  const update = { ...request, RELAY_DEPLOY_MODE: 'update' };
+  assert.throws(
+    () => readDeploymentInputs({ ...update, RELAY_DOT_OAUTH_CLIENT_SECRET: '' }),
+    /requires RELAY_DOT/,
+  );
+  assert.throws(
+    () => readDeploymentInputs({ ...update, RELAY_DOT_OAUTH_CLIENT_SECRET: update.RELAY_OWNER_KEY }),
+    /independently/,
+  );
+  assert.deepEqual(JSON.parse(readDeploymentInputs(update).workerSecrets.OAUTH_CLIENT_SECRETS), {
+    dot: oauth,
+  });
+  assert.equal(
+    readDeploymentInputs({ ...update, RELAY_DOT_ONBOARDING: 'false' }).workerSecrets
+      .OAUTH_CLIENT_SECRETS,
+    undefined,
+  );
+});
+
 const reserved = (settings) => ({
   name: 'agent-conversation-hub',
   id: settings.workerId,

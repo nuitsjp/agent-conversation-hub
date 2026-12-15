@@ -48,22 +48,33 @@ npm run prepare:secrets -- https://agent-conversation-hub.YOUR-SUBDOMAIN.workers
 
 1. 配置権限なしで `npm ci`、型・Node.js テスト・Chromium E2E、通常と本番相当の Wrangler ドライランを実行。
 2. `relay-production` 環境の配置ジョブで、[Get Worker API](https://developers.cloudflare.com/api/workers/methods/get/) で 1 台だけを読み、アカウント ID・Worker ID・名前・公開オリジンが一致することを確認します。初回は未配置かつルートが無効であること、更新は配置済みであることを求めます。無関係な Worker の一覧を読む権限も不要です。検証済みコードと 2 つの実行時秘密鍵を、同じ配置で Worker に適用。
-3. Cloudflare が返した Worker バージョン ID と URL を Actions の Summary に記録。公開 HTTPS のログイン画面と CSP、未認証拒否、別オリジンからのログイン拒否、安全なセッション、ログアウト、Dot の停止を確認。会話を作成せず、履歴にもアクセスしません。
+3. Cloudflare が返した Worker バージョン ID と URL を Actions の Summary に記録。公開 HTTPS のログイン画面と CSP、未認証拒否、別オリジンからのログイン拒否、安全なセッション、ログアウトを確認。既定では Dot が停止していること、接続準備時は OAuth が必要でイベント配送が停止していることも確認します。会話を作成せず、履歴にもアクセスしません。
 4. 利用者は `https://agent-conversation-hub.<ラベル>.workers.dev` を開き、保管した `OWNER_KEY` でログインします。静的ファイルとログイン入口だけが公開され、会話は認証後です。
 
 GitHub の標準 Linux ランナーを使い、検証 10 分・配置 5 分の上限を設定しています。GitHub 側の消費は Workers の無料枠とは独立しています。実行前に [GitHub Actions のプラン枠](https://docs.github.com/en/billing/reference/product-usage-included) の残りを確認してください。私設ランナー、キャッシュ、成果物のアップロード、PR ごとの自動実行は不要です。
 
 **不具合時**：バージョン ID が出た後のスモーク失敗は、配置未実行を意味しません。Cloudflare の Deployments と Actions の Summary を比較します。正常なコミットとの差分を戻す修正を `main` に入れ、同じ CI で再配置します。初回には戻せる以前の版がありません。[Durable Object のライフサイクルやデータはコードを戻しただけでは戻りません](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)。
 
-セッションは 12 時間です。オーナー鍵の更新は既存セッションを無効にします。暗号鍵を変える前には Bot の許可を取り消し、更新後に再接続します。Worker の Secret は省略しただけでは削除されません。そのため初期状態は、古い接続情報が残っていても `DOT_CONNECT_ENABLED=false` が本番 MCP/OAuth と外向き配信の両方を止めます。
+セッションは 12 時間です。オーナー鍵の更新は既存セッションを無効にします。暗号鍵を変える前には Bot の許可を取り消し、更新後に再接続します。Worker の Secret は省略しただけでは削除されません。そのため初期状態は、古い接続情報が残っていても `DOT_STAGE=disabled` が本番 MCP/OAuth と外向き配信の両方を止めます。
 
 ## 4. 実 Dot の接続条件
 
-[OpenAI の OAuth ガイド](https://developers.openai.com/plugins/build/auth) と [MCP Events ガイド](https://developers.openai.com/plugins/build/mcp-events) を確認します。対象のプラグイン、MCP Events、書き込みツール、イベント起動タスクが許可されている必要があります。この段階は初回配置には含めません。所有者が実接続を許可して以下を確認した時だけ、`DOT_CONNECT_ENABLED`、環境シークレットの受け渡し、スモークの期待値を同じ変更で更新します。
+[OpenAI の OAuth ガイド](https://developers.openai.com/plugins/build/auth) と [MCP Events ガイド](https://developers.openai.com/plugins/build/mcp-events) を確認します。対象のプラグイン、MCP Events、書き込みツール、イベント起動タスクが許可されている必要があります。公開やワークスペースへの共有は行いません。
 
-- サーバーは `https://<PUBLIC_HOST>/mcp` の **Streamable HTTP** に設定します。クライアント ID は `relay-dot`、シークレットは `OAUTH_CLIENT_SECRETS` にある `dot` の値のみです。スコープは `relay:messages`。事前登録の機密クライアント、S256 PKCE、`client_secret_basic` または `client_secret_post` を想定します。リソース識別子は接続先と同じ `…/mcp` です。
-- 認可画面の名称と個体を確認して許可します。プラグインが `message.addressed` と `reply_to_message` を検出できることを確認します。CIMD / DCR 専用の環境にはそのまま接続できません。
-- 次は別の URL です。運用者は、公式に確認した **イベント配信先の HTTPS オリジンと固定パス部分**だけを `CALLBACK_PREFIX` に設定します。パスは `/` 以外で、末尾に `/` が必要です。署名鍵、可変 ID、クエリ、完全な個別コールバック URL を貼り付けないでください。未確認の値は推測しません。発行側で固定の宛先を確認できなければここで停止します。
+### 接続準備：OAuth とイベントの検出だけ
+
+1. 個人用の [ChatGPT Plugins](https://chatgpt.com/plugins?view=personal) で「追加 → カスタム MCP サーバーを追加」を選べることを確認します。
+2. オーナー鍵・暗号鍵とは別に、32 バイトの乱数をパディングなしの Base64url にした OAuth クライアントシークレット（43 文字）を用意します。信頼できる端末で生成し、保管先および `relay-production` Environment の Secret `RELAY_DOT_OAUTH_CLIENT_SECRET` に登録します。チャット、Issue、ログには置きません。
+3. [配置ワークフロー](https://github.com/nuitsjp/agent-conversation-hub/actions/workflows/deploy.yml) を所有者が `main`、`mode=update`、`dot_onboarding=true` で起動し、両ジョブが成功することを確認します。新しいプランや独自ドメインは不要です。停止に戻す場合は同じ手順で `dot_onboarding=false` を選びます。
+4. ChatGPT 側で個人用プラグインとして、名前 **Relay**、サーバー URL `https://<PUBLIC_HOST>/mcp`、認証 **OAuth**、クライアント ID `relay-dot`、手順 2 と同じシークレットを入力します。方式は Streamable HTTP、スコープは `relay:messages`、リソースは接続 URL 自身を使用します。機密クライアントと S256 PKCE を使い、CIMD / DCR は設定しません。
+5. ChatGPT の接続詳細で表示される OAuth リダイレクト URI が `https://chatgpt.com/connector_platform_oauth_redirect` と完全一致することを確認します。違う場合はそのまま進めません。Relay 側の明示的な許可は所有者だけが行い、Relay のオーナー鍵は **Relay のサイトだけ**で入力します。
+6. プラグインの `check_connection` が連携済み・配送停止を返し、イベント一覧に `message.addressed` があることを確認します。Dot からの初回の購読要求は意図的に拒否され、HTTPS challenge は配信されません。署名鍵・コールバックパス・クエリは記録しません。オーナーが Relay へログインして `/api/dot-onboarding` を開くと、最大 1 時間分の最終試行の時刻と、該当する場合に OpenAI のドメイン配下にある HTTPS オリジンだけを確認できます。これは URL の真正性や接続・購読完了を意味しません。接続準備中は `reply_to_message` をツール一覧に載せず、直接呼び出しても実行できません。将来配送を有効にした後は、プラグインのツールとイベントを再スキャンします。
+
+### 配送を開始する前の追加条件
+
+接続準備ワークフローに配送を許可する選択肢はありません。次段階では、所有者の指定したテスト用途に限って対象を絞り、次の条件を別に満たします。
+
+- イベントのコールバックは OAuth リダイレクトとは別の URL です。運用者は、公式に確認した **イベント配信先の HTTPS オリジンと固定パス部分**だけを `CALLBACK_PREFIX` に設定します。パスは `/` 以外で、末尾に `/` が必要です。署名鍵、可変 ID、クエリ、完全な個別コールバック URL を貼り付けないでください。未確認の値は推測しません。発行側で固定の宛先を確認できなければここで停止します。
 - 受付可能なホストは `chatgpt.com` / `openai.com` とその配下に限定した上で、設定した **単一のオリジン**とパスに絞っています。秘密の値を GitHub 環境の Secret として管理し、許可を得て CI から再配置します。構成不一致の場合はコード側のチェックを外さず、実際の発行元とフォーマットを再確認してください。
 
 ### 配送経路と残る検証

@@ -3,6 +3,8 @@ import {
   assert,
   configured,
   dotConnectionEnabled,
+  dotDeliveryEnabled,
+  dotOnboarding,
   json,
   jsonBody,
   noBody,
@@ -15,6 +17,7 @@ import type { Env } from './core';
 import {
   authorization,
   consentPage,
+  current,
   decide,
   exchange,
   loggedOut,
@@ -132,8 +135,27 @@ export class Hub extends DurableObject<Env> {
       if (path === '/api/session') return noBody();
       if (path === '/api/state') return json(state(db, env, url));
       if (path === '/api/consent') {
+        assert(dotConnectionEnabled(env), 'dot_connection_disabled', 503);
         const { bot, client } = authorization(url.searchParams, env);
         return json({ bot, client });
+      }
+      if (path === '/api/dot-onboarding') {
+        const onboarding = dotOnboarding(env);
+        const grant = onboarding ? db.grant('dot') : undefined;
+        const observation =
+          grant && current(grant, env)
+            ? db.one<{ origin: string | null; observed_at: number }>(
+                'SELECT origin,observed_at FROM dot_observations WHERE bot=? AND generation=? AND observed_at>?',
+                'dot',
+                grant.generation,
+                Date.now() - 3600000,
+              )
+            : undefined;
+        return json({
+          onboarding,
+          deliveryEnabled: dotDeliveryEnabled(env),
+          observation: observation ?? null,
+        });
       }
       if (path === '/api/stream' && req.headers.get('Upgrade')?.toLowerCase() === 'websocket')
         return this.stream(hash);
@@ -144,7 +166,10 @@ export class Hub extends DurableObject<Env> {
         this.notify(hash);
         return loggedOut(env);
       }
-      if (path === '/api/consent') return decide(req, env, db);
+      if (path === '/api/consent') {
+        assert(dotConnectionEnabled(env), 'dot_connection_disabled', 503);
+        return decide(req, env, db);
+      }
       const input = await jsonBody(req);
       assert(
         db.one('SELECT 1 FROM sessions WHERE digest=? AND expires>?', hash, Date.now()),

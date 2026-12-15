@@ -7,6 +7,7 @@ const ddl = [
   'CREATE TABLE IF NOT EXISTS grants (bot TEXT PRIMARY KEY, generation TEXT NOT NULL, resource TEXT NOT NULL, scope TEXT NOT NULL, access_hash TEXT NOT NULL UNIQUE, access_until INTEGER NOT NULL, refresh_hash TEXT NOT NULL UNIQUE, expires INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS spent (digest TEXT PRIMARY KEY, bot TEXT NOT NULL, generation TEXT NOT NULL, expires INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS subscriptions (bot TEXT PRIMARY KEY, id TEXT NOT NULL, generation TEXT NOT NULL, instance TEXT NOT NULL, vault TEXT NOT NULL, verified INTEGER NOT NULL, expires INTEGER NOT NULL, revision TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS dot_observations (bot TEXT PRIMARY KEY, generation TEXT NOT NULL, origin TEXT, observed_at INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, members TEXT NOT NULL, created INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS messages (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, room TEXT NOT NULL REFERENCES rooms(id), author TEXT NOT NULL, text TEXT NOT NULL, parent TEXT, created INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS messages_room_seq ON messages(room,seq DESC)',
@@ -104,7 +105,8 @@ export class Store {
   }
   revoke(bot: string) {
     this.stop(bot, 'revoked');
-    for (const t of ['grants', 'codes', 'spent']) this.exec('DELETE FROM ' + t + ' WHERE bot=?', bot);
+    for (const t of ['grants', 'codes', 'spent', 'dot_observations'])
+      this.exec('DELETE FROM ' + t + ' WHERE bot=?', bot);
   }
   cleanup() {
     for (const t of ['sessions', 'codes', 'spent'])

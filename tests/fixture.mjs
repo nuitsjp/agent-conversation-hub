@@ -40,6 +40,7 @@ export async function fixture(t, options = {}) {
     bots,
     storage: dir,
     overrides: options.overrides,
+    outbound: options.outbound,
   };
   let app = await launch(args);
   const origin = app.origin;
